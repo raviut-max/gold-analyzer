@@ -1,0 +1,5 @@
+supabase
+yfinance
+requests
+python-dotenv
+pandas
