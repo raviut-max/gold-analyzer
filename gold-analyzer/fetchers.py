@@ -19,27 +19,18 @@ def fetch_gold_yfinance() -> dict:
     }
 
 
-def fetch_gold_finnhub() -> dict:
-    """Fetch gold spot price from Finnhub (OANDA:XAU_USD)."""
-    api_key = os.environ["FINNHUB_API_KEY"]
-    symbol = "OANDA:XAU_USD"
-    url = f"https://finnhub.io/api/v1/quote?symbol={symbol}&token={api_key}"
+def fetch_gold_spot_coinbase() -> dict:
+    """Fetch gold spot price from Coinbase public API (XAU-USD). No key required."""
+    url = "https://api.coinbase.com/v2/prices/XAU-USD/spot"
     resp = requests.get(url, timeout=10)
     resp.raise_for_status()
-    data = resp.json()
-    price = data.get("c") or data.get("l")
-    if not price:
-        raise ValueError(f"No price returned from Finnhub for {symbol}: {data}")
+    data = resp.json()["data"]
+    price = float(data["amount"])
     return {
-        "source": "finnhub",
-        "symbol": symbol,
-        "price": float(price),
+        "source": "coinbase",
+        "symbol": "XAU-USD",
+        "price": price,
         "currency": "USD",
         "timestamp": datetime.utcnow().isoformat(),
-        "extra": {
-            "open": data.get("o"),
-            "high": data.get("h"),
-            "low": data.get("l"),
-            "prev_close": data.get("pc"),
-        },
+        "extra": {"note": "Gold spot rate XAU/USD via Coinbase"},
     }

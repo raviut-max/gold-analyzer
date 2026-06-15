@@ -20,7 +20,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from fetchers import fetch_gold_yfinance, fetch_gold_finnhub
+from fetchers import fetch_gold_yfinance, fetch_gold_spot_coinbase
 from analyzer import store_price, fetch_recent, summarize
 
 
@@ -42,11 +42,11 @@ def main():
             print(f"[yfinance] ERROR: {exc}", file=sys.stderr)
 
         try:
-            record = fetch_gold_finnhub()
-            print(f"[finnhub]   XAU/USD → ${record['price']:.2f} USD")
+            record = fetch_gold_spot_coinbase()
+            print(f"[coinbase]  XAU-USD → ${record['price']:.2f} USD")
             store_price(record)
         except Exception as exc:
-            print(f"[finnhub] ERROR: {exc}", file=sys.stderr)
+            print(f"[coinbase] ERROR: {exc}", file=sys.stderr)
 
     if args.analyze:
         print(f"\nAnalyzing last {args.hours}h of data...")
