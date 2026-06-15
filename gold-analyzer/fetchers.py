@@ -20,14 +20,16 @@ def fetch_gold_yfinance() -> dict:
 
 
 def fetch_gold_finnhub() -> dict:
-    """Fetch gold price from Finnhub (OANDA:XAU_USD)."""
+    """Fetch gold price from Finnhub using GLD ETF (free tier compatible)."""
     api_key = os.environ["FINNHUB_API_KEY"]
-    symbol = "OANDA:XAU_USD"
+    symbol = "GLD"
     url = f"https://finnhub.io/api/v1/quote?symbol={symbol}&token={api_key}"
     resp = requests.get(url, timeout=10)
     resp.raise_for_status()
     data = resp.json()
     price = data.get("c") or data.get("l")
+    if not price:
+        raise ValueError(f"No price returned from Finnhub for {symbol}: {data}")
     return {
         "source": "finnhub",
         "symbol": symbol,
@@ -39,5 +41,6 @@ def fetch_gold_finnhub() -> dict:
             "high": data.get("h"),
             "low": data.get("l"),
             "prev_close": data.get("pc"),
+            "note": "GLD = SPDR Gold ETF (~1/10th of gold oz price)",
         },
     }

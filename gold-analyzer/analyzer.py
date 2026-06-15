@@ -14,7 +14,7 @@ def store_price(record: dict) -> None:
         "symbol": record["symbol"],
         "price": record["price"],
         "currency": record.get("currency", "USD"),
-        "extra": json.dumps(record.get("extra") or {}),
+        "extra": record.get("extra") or {},
     }
     client.table("gold_prices").insert(payload).execute()
     print(f"[{record['source']}] Stored {record['symbol']} @ {record['price']} USD")
