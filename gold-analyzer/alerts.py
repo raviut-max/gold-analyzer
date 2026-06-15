@@ -33,7 +33,8 @@ MIN_TICKS_FOR_ALERT = 3
 
 # ── tuneable defaults ─────────────────────────────────────────────────────────
 PRICE_SPIKE_USD  = 1.0   # alert if |Δprice| > $1.00 per tick
-VOLUME_SPIKE_X   = 2.0   # alert if volume > 2× any rolling average
+VOLUME_SPIKE_X   = 2.0   # alert if volume > 2.0× any rolling average
+VOLUME_LOW_X     = 0.5   # alert if volume < 0.5× any rolling average
 # ──────────────────────────────────────────────────────────────────────────────
 
 
@@ -52,9 +53,11 @@ class AlertMonitor:
         self,
         price_spike_threshold: float = PRICE_SPIKE_USD,
         volume_spike_multiplier: float = VOLUME_SPIKE_X,
+        volume_low_multiplier: float = VOLUME_LOW_X,
     ):
-        self.price_spike_threshold  = price_spike_threshold
+        self.price_spike_threshold   = price_spike_threshold
         self.volume_spike_multiplier = volume_spike_multiplier
+        self.volume_low_multiplier   = volume_low_multiplier
 
         # {source: last_price}
         self._last_price: dict[str, float] = {}
@@ -77,11 +80,8 @@ class AlertMonitor:
 
         self._ensure_history(source)
 
-        # update every window with the new volume tick
-        for tf, hist in self._vol_history[source].items():
-            hist.append(volume)
-
-        # compute averages and embed in extra
+        # compute averages from PREVIOUS ticks BEFORE adding the current one
+        # so spikes don't self-inflate their own baseline
         extra = dict(record.get("extra") or {})
         avgs: dict[str, object] = {}
         for tf, hist in self._vol_history[source].items():
@@ -93,6 +93,11 @@ class AlertMonitor:
                 avgs[f"vol_ratio_{tf}"] = round(volume / avg, 2)
         extra.update(avgs)
         record["extra"] = extra
+
+        # now append the current tick to history (after baseline is computed)
+        for tf, hist in self._vol_history[source].items():
+            hist.append(volume)
+
         return record
 
     def check(self, record: dict) -> list[str]:
@@ -109,6 +114,7 @@ class AlertMonitor:
         alerts += self._check_price_spike(source, price)
         if volume is not None:
             alerts += self._check_volume_spikes(source, volume, record)
+            alerts += self._check_low_volume(source, volume, record)
 
         # update last price AFTER checking (compare consecutive ticks)
         self._last_price[source] = price
@@ -152,6 +158,26 @@ class AlertMonitor:
                 ratio = volume / avg
                 alerts.append(
                     f"*** HIGH VOLUME  [{source}] [{tf:>5}] "
+                    f"{volume:>10,}  vs avg {int(avg):>10,}  "
+                    f"({ratio:.1f}×)"
+                )
+        return alerts
+
+    def _check_low_volume(
+        self, source: str, volume: int, record: dict
+    ) -> list[str]:
+        alerts: list[str] = []
+        extra  = record.get("extra") or {}
+
+        for tf in TIMEFRAMES:
+            avg   = extra.get(f"vol_avg_{tf}", 0)
+            ticks = extra.get(f"vol_ticks_{tf}", 0)
+            if ticks < MIN_TICKS_FOR_ALERT or not avg:
+                continue
+            if volume <= avg * self.volume_low_multiplier:
+                ratio = volume / avg
+                alerts.append(
+                    f"--- LOW  VOLUME  [{source}] [{tf:>5}] "
                     f"{volume:>10,}  vs avg {int(avg):>10,}  "
                     f"({ratio:.1f}×)"
                 )

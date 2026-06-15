@@ -94,14 +94,18 @@ def main() -> None:
                         help="Stop after N ticks (0 = run forever)")
     parser.add_argument("--spike",     type=float, default=1.0,
                         help="Price-spike threshold in USD (default: 1.0)")
-    parser.add_argument("--volume-x",  type=float, default=2.0,
+    parser.add_argument("--volume-x",   type=float, default=2.0,
                         dest="volume_x",
                         help="Volume-spike multiplier vs rolling avg (default: 2.0)")
+    parser.add_argument("--low-volume-x", type=float, default=0.5,
+                        dest="low_volume_x",
+                        help="Low-volume multiplier vs rolling avg (default: 0.5)")
     args = parser.parse_args()
 
     monitor = AlertMonitor(
         price_spike_threshold=args.spike,
         volume_spike_multiplier=args.volume_x,
+        volume_low_multiplier=args.low_volume_x,
     )
 
     tf_info = "  |  ".join(
@@ -113,7 +117,8 @@ def main() -> None:
     print(f"  Sources       : yfinance GC=F (+ volume) + Swissquote XAU/USD")
     print(f"  Vol timeframes: {tf_info}")
     print(f"  Price alert   : |Δ| > ${args.spike:.2f} per tick")
-    print(f"  Volume alert  : volume > {args.volume_x:.1f}× any rolling avg")
+    print(f"  High-vol alert: volume > {args.volume_x:.1f}× any rolling avg")
+    print(f"  Low-vol alert : volume < {args.low_volume_x:.1f}× any rolling avg")
     print(f"  Press Ctrl+C to stop\n")
 
     tick = 1
