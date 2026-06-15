@@ -19,18 +19,34 @@ def fetch_gold_yfinance() -> dict:
     }
 
 
-def fetch_gold_spot_coinbase() -> dict:
-    """Fetch gold spot price from Coinbase public API (XAU-USD). No key required."""
-    url = "https://api.coinbase.com/v2/prices/XAU-USD/spot"
+def fetch_gold_spot_swissquote() -> dict:
+    """
+    Fetch real-time gold spot bid/ask from Swissquote public feed.
+    No API key required. Updates in real-time during market hours.
+    Returns the mid-price ((bid + ask) / 2) for XAU/USD.
+    """
+    url = "https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD"
     resp = requests.get(url, timeout=10)
     resp.raise_for_status()
-    data = resp.json()["data"]
-    price = float(data["amount"])
+    data = resp.json()
+
+    # Find the "prime" spread profile for the tightest mid-price
+    profiles = data[0]["spreadProfilePrices"]
+    profile = next((p for p in profiles if p["spreadProfile"] == "prime"), profiles[0])
+    bid = float(profile["bid"])
+    ask = float(bid + profile["askSpread"])
+    mid = round((bid + ask) / 2, 4)
+
     return {
-        "source": "coinbase",
-        "symbol": "XAU-USD",
-        "price": price,
+        "source": "swissquote",
+        "symbol": "XAU/USD",
+        "price": mid,
         "currency": "USD",
         "timestamp": datetime.utcnow().isoformat(),
-        "extra": {"note": "Gold spot rate XAU/USD via Coinbase"},
+        "extra": {
+            "bid": bid,
+            "ask": ask,
+            "spread": profile["askSpread"],
+            "note": "Real-time gold spot mid-price via Swissquote public feed",
+        },
     }
