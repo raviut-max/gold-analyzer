@@ -2,22 +2,28 @@
 """
 Gold Price Scheduler
 --------------------
-Polls gold prices every INTERVAL seconds, stores each tick in Supabase,
-and triggers alerts for price spikes and unusual volume.
+Polls gold prices every INTERVAL seconds, enriches each record with
+multi-timeframe rolling volume averages, stores in Supabase, and
+triggers alerts for price spikes and unusual volume.
 
 Sources:
   - yfinance  GC=F       Gold futures + volume (near-spot, ~1 min lag)
   - Swissquote XAU/USD   Real-time bid/ask spot price, no key required
 
+Volume baselines (all stored in extra JSONB per record):
+  - 5 min  / 15 ticks  — vol_avg_5min,  vol_ticks_5min,  vol_ratio_5min
+  - 30 min / 90 ticks  — vol_avg_30min, vol_ticks_30min, vol_ratio_30min
+  - 1 hr  / 180 ticks  — vol_avg_1hr,   vol_ticks_1hr,   vol_ratio_1hr
+
 Alerts (printed to stdout):
-  - *** PRICE SPIKE  — price moves > $1.00 between consecutive ticks
-  - *** HIGH VOLUME  — session volume > 2× the 3-month average
+  *** PRICE SPIKE  — |Δprice| > threshold between consecutive ticks
+  *** HIGH VOLUME  — volume > N× the rolling average for any timeframe
 
 Usage:
-    python scheduler.py                        # 20-second interval, forever
+    python scheduler.py                         # 20-second interval, forever
     python scheduler.py --interval 60
-    python scheduler.py --interval 20 --limit 10   # stop after 10 ticks
-    python scheduler.py --spike 2.0 --volume-x 3.0  # custom thresholds
+    python scheduler.py --interval 20 --limit 5
+    python scheduler.py --spike 0.50 --volume-x 3.0
 """
 
 import argparse
@@ -30,32 +36,50 @@ load_dotenv()
 
 from fetchers import fetch_gold_yfinance, fetch_gold_spot_swissquote
 from analyzer import store_price
-from alerts import AlertMonitor, print_alerts
+from alerts import AlertMonitor, print_alerts, TIMEFRAMES
 
 
 def run_tick(tick: int, monitor: AlertMonitor) -> None:
     now = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
-    print(f"\n── Tick #{tick}  {now} {'─'*28}")
+    print(f"\n── Tick #{tick}  {now} {'─'*26}")
 
     all_alerts: list[str] = []
 
     for label, fetcher in [
-        ("yfinance",    fetch_gold_yfinance),
-        ("swissquote",  fetch_gold_spot_swissquote),
+        ("yfinance",   fetch_gold_yfinance),
+        ("swissquote", fetch_gold_spot_swissquote),
     ]:
         try:
             record = fetcher()
-            vol_str = ""
+
+            # 1. enrich with rolling volume averages (updates in-memory history)
+            record = monitor.enrich(record)
+
+            # 2. persist to Supabase (extra now contains all rolling avgs)
+            store_price(record)
+
+            # 3. build display line
+            vol_parts = ""
             if record.get("volume") is not None:
-                ratio = (record.get("extra") or {}).get("volume_ratio")
-                ratio_str = f"  ratio={ratio:.2f}×" if ratio else ""
-                vol_str = f"  vol={record['volume']:>10,}{ratio_str}"
+                extra = record.get("extra") or {}
+                vol_parts = f"  vol={record['volume']:>10,}"
+                ratios = []
+                for tf in TIMEFRAMES:
+                    r = extra.get(f"vol_ratio_{tf}")
+                    n = extra.get(f"vol_ticks_{tf}", 0)
+                    if r is not None and n >= 3:
+                        ratios.append(f"{tf}:{r:.1f}×")
+                if ratios:
+                    vol_parts += f"  [{', '.join(ratios)}]"
+
             print(
                 f"  [{label:<12}] {record['symbol']:<12} "
-                f"→ ${record['price']:.4f} USD{vol_str}"
+                f"→ ${record['price']:.4f} USD{vol_parts}"
             )
-            store_price(record)
+
+            # 4. check for alerts (uses enriched extra)
             all_alerts += monitor.check(record)
+
         except Exception as exc:
             print(f"  [{label:<12}] ERROR: {exc}", file=sys.stderr)
 
@@ -72,7 +96,7 @@ def main() -> None:
                         help="Price-spike threshold in USD (default: 1.0)")
     parser.add_argument("--volume-x",  type=float, default=2.0,
                         dest="volume_x",
-                        help="Volume-spike multiplier vs avg (default: 2.0)")
+                        help="Volume-spike multiplier vs rolling avg (default: 2.0)")
     args = parser.parse_args()
 
     monitor = AlertMonitor(
@@ -80,12 +104,16 @@ def main() -> None:
         volume_spike_multiplier=args.volume_x,
     )
 
+    tf_info = "  |  ".join(
+        f"{tf} ({w} ticks)" for tf, w in TIMEFRAMES.items()
+    )
     print("Gold Price Scheduler started")
     print(f"  Interval      : {args.interval}s")
     print(f"  Limit         : {'∞' if args.limit == 0 else args.limit} ticks")
     print(f"  Sources       : yfinance GC=F (+ volume) + Swissquote XAU/USD")
-    print(f"  Price alert   : Δ > ${args.spike:.2f} per tick")
-    print(f"  Volume alert  : volume > {args.volume_x:.1f}× 3-month average")
+    print(f"  Vol timeframes: {tf_info}")
+    print(f"  Price alert   : |Δ| > ${args.spike:.2f} per tick")
+    print(f"  Volume alert  : volume > {args.volume_x:.1f}× any rolling avg")
     print(f"  Press Ctrl+C to stop\n")
 
     tick = 1

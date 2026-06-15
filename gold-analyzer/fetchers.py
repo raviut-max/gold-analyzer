@@ -19,8 +19,7 @@ def fetch_gold_yfinance() -> dict:
         "currency": "USD",
         "timestamp": datetime.utcnow().isoformat(),
         "extra": {
-            "avg_volume_3m": avg_volume,
-            "volume_ratio": round(volume / avg_volume, 2) if avg_volume else None,
+            "avg_volume_3m": avg_volume,   # kept as reference; rolling avgs added by AlertMonitor
         },
     }
 
