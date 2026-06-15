@@ -5,17 +5,23 @@ from datetime import datetime
 
 
 def fetch_gold_yfinance() -> dict:
-    """Fetch the latest gold spot price via yfinance (GC=F futures)."""
+    """Fetch the latest gold futures price + volume via yfinance (GC=F)."""
     ticker = yf.Ticker("GC=F")
     info = ticker.fast_info
-    price = info.last_price
+    price = float(info.last_price)
+    volume = int(info.last_volume) if info.last_volume else 0
+    avg_volume = int(info.three_month_average_volume) if info.three_month_average_volume else 0
     return {
         "source": "yfinance",
         "symbol": "GC=F",
-        "price": float(price),
+        "price": price,
+        "volume": volume,
         "currency": "USD",
         "timestamp": datetime.utcnow().isoformat(),
-        "extra": {"market_cap": None},
+        "extra": {
+            "avg_volume_3m": avg_volume,
+            "volume_ratio": round(volume / avg_volume, 2) if avg_volume else None,
+        },
     }
 
 
