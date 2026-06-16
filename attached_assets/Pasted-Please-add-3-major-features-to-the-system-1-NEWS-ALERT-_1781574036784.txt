@@ -1,0 +1,94 @@
+Please add 3 major features to the system:
+
+### 1. NEWS ALERT SYSTEM (Economic Calendar)
+
+Use Finnhub Economic Calendar API (we already have the API key):
+- Endpoint: https://finnhub.io/api/v1/calendar/economic
+- Fetch news every 1 hour
+- Filter only HIGH IMPACT events (importance = "high" or impact = 3)
+- Focus on USD-related news (affects gold directly): 
+  * Non-Farm Payrolls (NFP)
+  * FOMC Rate Decision
+  * CPI (Inflation)
+  * GDP
+  * Retail Sales
+
+**Alerts:**
+- 30 minutes before: "⚠️ HIGH IMPACT NEWS in 30 min: [Event Name]"
+- 15 minutes before: "🚨 NEWS ALERT in 15 min: [Event Name] - STOP TRADING"
+- 5 minutes before: "🔴 CRITICAL: [Event Name] in 5 min - SYSTEM PAUSED"
+
+**Auto-Pause:**
+- Disable BUY/SELL signals ±30 minutes around high-impact news
+- Only show price updates, no trading signals
+
+---
+
+### 2. STATISTICS TRACKING MODULE
+
+Create a `statistics.py` module that:
+
+**A. Track Every Signal:**
+- When signal generated (BUY/SELL), store:
+  * timestamp
+  * signal type
+  * price at signal
+  * market_state (TREND / SIDEWAYS / NEWS)
+  * volume_ratio
+  * bb_bandwidth
+  * sar_distance
+
+**B. Track Results:**
+- After 5 min, 15 min, 1 hour: record price change
+- Calculate if signal was WIN or LOSS:
+  * BUY is WIN if price went up > 0.1%
+  * SELL is WIN if price went down > 0.1%
+
+**C. Generate Daily Report:**
+- Total signals generated
+- Win rate by market state (Trend vs Sideways)
+- Win rate by volume level
+- Win rate with/without news nearby
+- Best performing conditions
+
+**D. Auto-Optimize:**
+- After 100+ signals, suggest optimal thresholds
+- Example: "Sideways signals have 65% win rate when volume < 0.8x"
+
+---
+
+### 3. SIDEWAYS MODE FOR SIGNAL ENGINE
+
+Add a second trading mode:
+
+**TREND MODE (Current):**
+- Buy when price breaks Upper BB + SAR bullish + Volume high
+- Sell when price breaks Lower BB + SAR bearish + Volume high
+- Works best in trending markets
+
+**SIDEWAYS MODE (New):**
+- Buy when price touches Lower BB + Volume low (support bounce)
+- Sell when price touches Upper BB + Volume low (resistance rejection)
+- Exit when price reaches Middle BB (quick profit)
+- Works best in ranging markets
+
+**Auto-Detection:**
+- If BB bandwidth < 2% AND SAR reverses frequently → SIDEWAYS MODE
+- If BB bandwidth > 4% AND SAR stable → TREND MODE
+- Print current mode in every update
+
+---
+
+### 4. DATABASE UPDATES
+
+Add these columns to gold_prices table:
+- `signal_type` (TEXT): BUY / SELL / WAIT / PAUSED
+- `market_mode` (TEXT): TREND / SIDEWAYS / NEWS_PAUSE
+- `news_event` (TEXT): name of upcoming news (if any)
+- `signal_result` (JSON): {5min_change, 15min_change, 1hr_change, is_win}
+
+---
+
+### 5. OUTPUT FORMAT
+
+Every 20 seconds, show:
