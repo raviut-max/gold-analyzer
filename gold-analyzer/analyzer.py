@@ -16,7 +16,11 @@ def store_price(record: dict) -> None:
         "currency":  record.get("currency", "USD"),
         "extra":     record.get("extra") or {},
     }
-    for col in ("volume", "sar_value", "sar_trend", "trend_score"):
+    for col in (
+        "volume", "sar_value", "sar_trend", "trend_score",
+        "bb_upper", "bb_middle", "bb_lower", "bb_bandwidth", "bb_percent_b",
+        "market_state",
+    ):
         if record.get(col) is not None:
             payload[col] = record[col]
     client.table("gold_prices").insert(payload).execute()
