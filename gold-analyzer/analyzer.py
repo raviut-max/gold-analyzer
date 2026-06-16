@@ -10,20 +10,45 @@ def store_price(record: dict) -> None:
     client = get_client()
     payload = {
         "timestamp": record["timestamp"],
-        "source": record["source"],
-        "symbol": record["symbol"],
-        "price": record["price"],
-        "currency": record.get("currency", "USD"),
-        "extra": record.get("extra") or {},
+        "source":    record["source"],
+        "symbol":    record["symbol"],
+        "price":     record["price"],
+        "currency":  record.get("currency", "USD"),
+        "extra":     record.get("extra") or {},
     }
-    if record.get("volume") is not None:
-        payload["volume"] = record["volume"]
-    if record.get("sar_value") is not None:
-        payload["sar_value"] = record["sar_value"]
-    if record.get("sar_trend") is not None:
-        payload["sar_trend"] = record["sar_trend"]
+    for col in ("volume", "sar_value", "sar_trend", "trend_score"):
+        if record.get(col) is not None:
+            payload[col] = record[col]
     client.table("gold_prices").insert(payload).execute()
     print(f"[{record['source']}] Stored {record['symbol']} @ {record['price']} USD")
+
+
+def store_signal(signal: dict) -> None:
+    """
+    Insert a discrete signal event into the gold_signals table.
+
+    Expected keys:
+      signal_type  — "TREND_START" | "FALSE_REVERSAL" | "EXHAUSTION" | "SIDEWAYS"
+      direction    — "up" | "down" | None
+      trend_score  — int 0-100
+      price        — float
+      volume       — int | None
+      vol_ratio    — float | None
+      sar_value    — float | None
+      detail       — dict  (arbitrary extra context stored as JSONB)
+    """
+    client = get_client()
+    payload: dict = {
+        "timestamp":   signal.get("timestamp", datetime.utcnow().isoformat()),
+        "signal_type": signal["signal_type"],
+        "trend_score": signal.get("trend_score"),
+        "price":       signal["price"],
+        "detail":      signal.get("detail") or {},
+    }
+    for col in ("direction", "volume", "vol_ratio", "sar_value"):
+        if signal.get(col) is not None:
+            payload[col] = signal[col]
+    client.table("gold_signals").insert(payload).execute()
 
 
 def fetch_recent(hours: int = 24) -> pd.DataFrame:
