@@ -1,6 +1,7 @@
 import os
 import requests
 import yfinance as yf
+import pandas as pd
 from datetime import datetime
 
 
@@ -22,6 +23,17 @@ def fetch_gold_yfinance() -> dict:
             "avg_volume_3m": avg_volume,   # kept as reference; rolling avgs added by AlertMonitor
         },
     }
+
+
+def fetch_gold_candles_yfinance(period: str = "1d", interval: str = "1m") -> pd.DataFrame:
+    """
+    Fetch recent OHLCV candles for GC=F (gold futures) from yfinance.
+    Default: all 1-minute bars from the last trading day.
+    Used as input to the Parabolic SAR calculation.
+    """
+    ticker = yf.Ticker("GC=F")
+    df = ticker.history(period=period, interval=interval)
+    return df
 
 
 def fetch_gold_spot_swissquote() -> dict:

@@ -18,6 +18,10 @@ def store_price(record: dict) -> None:
     }
     if record.get("volume") is not None:
         payload["volume"] = record["volume"]
+    if record.get("sar_value") is not None:
+        payload["sar_value"] = record["sar_value"]
+    if record.get("sar_trend") is not None:
+        payload["sar_trend"] = record["sar_trend"]
     client.table("gold_prices").insert(payload).execute()
     print(f"[{record['source']}] Stored {record['symbol']} @ {record['price']} USD")
 
